@@ -80,26 +80,30 @@ export async function onRequestPost({ request, env }) {
         if (!bData) continue; // Orphan safety
 
         const currentStep = client.drip_step;
-        
+
         let smsTemplate = null;
         let nextStepIndex = 0;
         let nextActionTime = null;
+        // Only the initial invite costs an SMS credit. The follow-up reminder and
+        // birthday message are free extras and must NOT deduct from the balance.
+        let chargesCredit = false;
 
         if (currentStep === 1) {
             // Step 1: review invite (fallback for clients queued before invite refactor)
             smsTemplate = bData.invite_sms || bData.review_sms;
             nextStepIndex = 2;
+            chargesCredit = true; // the invite is the only billable message
             const followDays = bData.follow_up_days || 7;
             const dateCalc = new Date();
             dateCalc.setDate(dateCalc.getDate() + followDays);
             nextActionTime = dateCalc.toISOString();
         } else if (currentStep === 2) {
-            // Step 2: follow-up reminder
+            // Step 2: follow-up reminder (free — never charged)
             smsTemplate = bData.follow_up_sms;
             nextStepIndex = 0;
             nextActionTime = null;
         } else if (currentStep === 3) {
-            // Step 3: birthday SMS (drip_step set to 3 by birthday scheduler)
+            // Step 3: birthday SMS (free — never charged)
             smsTemplate = bData.birthday_sms;
             nextStepIndex = 0;
             nextActionTime = null;
@@ -111,8 +115,9 @@ export async function onRequestPost({ request, env }) {
              continue;
         }
 
-        // 4. CHECK BALANCE SECURITY
-        if (bData.sms_credits <= 0) {
+        // 4. CHECK BALANCE SECURITY (billable steps only — free messages send
+        // even when the balance is 0).
+        if (chargesCredit && bData.sms_credits <= 0) {
             await logComm(supabaseUrl, serviceRole, client.id, bData.id, `[CRON BLOCKED] Insufficient credits to send Step ${currentStep}`);
             continue;
         }
@@ -147,13 +152,17 @@ export async function onRequestPost({ request, env }) {
         }
         const finalSms = builtSms;
 
-        const deductRes = await fetch(`${supabaseUrl}/rest/v1/rpc/add_sms_credits`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'apikey': serviceRole, 'Authorization': `Bearer ${serviceRole}` },
-            body: JSON.stringify({ p_biz_id: bData.id, p_amount: -1 })
-        });
+        // Deduct a credit ONLY for billable steps (the invite). Follow-up and
+        // birthday messages are free and skip the ledger entirely.
+        if (chargesCredit) {
+            const deductRes = await fetch(`${supabaseUrl}/rest/v1/rpc/add_sms_credits`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'apikey': serviceRole, 'Authorization': `Bearer ${serviceRole}` },
+                body: JSON.stringify({ p_biz_id: bData.id, p_amount: -1 })
+            });
 
-        if (!deductRes.ok) continue;
+            if (!deductRes.ok) continue;
+        }
 
         // 6. VOODOO NETWORK HANDOFF
         if (!env.VOODOO_API_KEY) {
