@@ -103,7 +103,7 @@ const SmsHub = () => {
           <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#2e7d32', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             Available Balance
           </h2>
-          <div style={{ fontSize: '4rem', fontWeight: 900, color: '#1b5e20', lineHeight: 1 }}>
+          <div className="smshub-balance" style={{ fontSize: '4rem', fontWeight: 900, color: '#1b5e20', lineHeight: 1 }}>
             {credits}
           </div>
           <p style={{ color: '#388e3c', marginTop: 'auto', paddingTop: '1rem', fontWeight: 600 }}>
@@ -160,8 +160,8 @@ const SmsHub = () => {
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto', backgroundColor: 'var(--surface-container-lowest)', borderRadius: '1rem', border: '1px solid var(--outline-variant)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+        <div className="smshub-table-wrap" style={{ overflowX: 'auto', backgroundColor: 'var(--surface-container-lowest)', borderRadius: '1rem', border: '1px solid var(--outline-variant)' }}>
+          <table style={{ width: '100%', minWidth: '640px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
             <thead style={{ backgroundColor: 'var(--surface-container-low)', borderBottom: '2px solid var(--outline-variant)' }}>
               <tr>
                 <th style={{ padding: '1rem', fontWeight: 700 }}>Recipient Name</th>

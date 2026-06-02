@@ -105,8 +105,10 @@ img { max-width: 100%; height: auto; }
 .sidebar {
   width: min(82vw, 300px);
   height: 100vh;
+  height: 100dvh;
   background-color: var(--surface-container-low);
   padding: 1.5rem;
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   position: fixed;
@@ -116,6 +118,7 @@ img { max-width: 100%; height: auto; }
   transform: translateX(-100%);
   transition: transform 0.22s ease;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   box-shadow: var(--shadow-md);
 }
 
@@ -477,13 +480,30 @@ img { max-width: 100%; height: auto; }
   /* --- SMS Hub: tighter padding, scrollable tables --- */
   .smshub-page {
     padding: 1.25rem 1rem !important;
+    max-width: 100% !important;
+    overflow-x: hidden;
   }
   .smshub-title {
     font-size: 1.5rem !important;
+    overflow-wrap: anywhere;
   }
   .smshub-cards {
     grid-template-columns: 1fr !important;
     gap: 1rem !important;
+  }
+  /* Cards keep their wide inline padding by default; tighten so content
+     (long warning text, the balance number) fits the phone width. */
+  .smshub-cards > div {
+    padding: 1.25rem !important;
+    min-width: 0;
+  }
+  .smshub-balance {
+    font-size: 3rem !important;
+  }
+  /* Only the ledger table scrolls sideways — never the whole page. */
+  .smshub-table-wrap {
+    width: 100%;
+    max-width: 100%;
   }
 
   /* --- Inbox: iPhone-Messages style — list fills screen; tap opens full chat --- */
