@@ -14,6 +14,7 @@ const Settings = () => {
   // Workspace State
   const [businessName, setBusinessName] = useState('');
   const [gmbUrl, setGmbUrl] = useState('');
+  const [fiveStarMode, setFiveStarMode] = useState('sms');
   const [recoveryEmail, setRecoveryEmail] = useState('');
 
   // Public Branding State
@@ -47,6 +48,7 @@ const Settings = () => {
        if (data) {
          setBusinessName(data.name || '');
          setGmbUrl(data.gmb_url || '');
+         setFiveStarMode(data.five_star_mode === 'redirect' ? 'redirect' : 'sms');
          setRecoveryEmail(data.recovery_email || '');
          setInviteSms(sanitizeReviewSmsTemplate(data.invite_sms || data.welcome_sms || data.review_sms || DEFAULT_INVITE_SMS));
          setRewardSms(data.reward_sms || 'Hi {{client_name}}! Thanks for the 5-stars. Here is our official Google link: {{google_link}}');
@@ -107,6 +109,7 @@ const Settings = () => {
       const payload = {
          name: businessName,
          gmb_url: gmbUrl,
+         five_star_mode: fiveStarMode,
          recovery_email: recoveryEmail,
          invite_sms: sanitizeReviewSmsTemplate(inviteSms),
          reward_sms: rewardSms,
@@ -224,6 +227,27 @@ const Settings = () => {
                   onChange={(e) => setGmbUrl(e.target.value)}
                   required
                 />
+              </div>
+
+              <div className="flex flex-col gap-2 mt-2">
+                <label className="text-label-sm" style={{ fontWeight: 700 }}>5-Star Flow</label>
+                <p className="text-body mb-1" style={{ fontSize: '0.8rem', opacity: 0.8 }}>Choose what happens the moment a client taps 5 stars on your review page.</p>
+
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', padding: '1rem', borderRadius: '0.75rem', cursor: 'pointer', border: `2px solid ${fiveStarMode === 'sms' ? 'var(--primary)' : 'var(--outline-variant)'}`, backgroundColor: fiveStarMode === 'sms' ? 'var(--surface-container-lowest)' : 'transparent' }}>
+                  <input type="radio" name="fiveStarMode" value="sms" checked={fiveStarMode === 'sms'} onChange={() => setFiveStarMode('sms')} style={{ marginTop: '0.2rem' }} />
+                  <div>
+                    <div style={{ fontWeight: 700 }}>Text the Google link (default)</div>
+                    <div className="text-label-sm" style={{ opacity: 0.75 }}>We send the client a follow-up SMS with your Google review link. They leave the review from their phone later.</div>
+                  </div>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', padding: '1rem', borderRadius: '0.75rem', cursor: 'pointer', border: `2px solid ${fiveStarMode === 'redirect' ? 'var(--primary)' : 'var(--outline-variant)'}`, backgroundColor: fiveStarMode === 'redirect' ? 'var(--surface-container-lowest)' : 'transparent' }}>
+                  <input type="radio" name="fiveStarMode" value="redirect" checked={fiveStarMode === 'redirect'} onChange={() => setFiveStarMode('redirect')} style={{ marginTop: '0.2rem' }} />
+                  <div>
+                    <div style={{ fontWeight: 700 }}>Open Google instantly</div>
+                    <div className="text-label-sm" style={{ opacity: 0.75 }}>The client is taken straight to your Google review page in the same tap. No follow-up SMS is sent in this mode.</div>
+                  </div>
+                </label>
               </div>
 
               <div className="flex flex-col gap-2 mt-2">

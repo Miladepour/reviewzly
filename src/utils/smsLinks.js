@@ -45,6 +45,36 @@ export function normalizeReviewLinksInMessage(message, shortCode) {
   return collapseDuplicateProtocols(result);
 }
 
+/**
+ * Convert whatever Google link a business pasted (gmb_url) into the direct
+ * "write a review" deep link, which opens the review-writing box immediately
+ * instead of the listing. Used by the NEW 5-star redirect mode only — the old
+ * SMS flow is untouched.
+ *
+ * Recognised inputs:
+ *   - https://search.google.com/local/writereview?placeid=XXXX  (already correct)
+ *   - any URL with ?placeid=XXXX / ?place_id=XXXX / ?query_place_id=XXXX
+ *
+ * If no Place ID can be confidently extracted, the ORIGINAL url is returned
+ * unchanged so we never break a working link.
+ */
+export function toWriteReviewLink(gmbUrl) {
+  if (!gmbUrl || typeof gmbUrl !== 'string') return gmbUrl;
+  const url = gmbUrl.trim();
+
+  // Already a write-review deep link — leave as-is.
+  if (/search\.google\.com\/local\/writereview/i.test(url)) return url;
+
+  // Try to pull a Place ID out of common query params.
+  const placeIdMatch = url.match(/[?&](?:placeid|query_place_id|place_id)=([^&#]+)/i);
+  if (placeIdMatch && placeIdMatch[1]) {
+    return `https://search.google.com/local/writereview?placeid=${placeIdMatch[1]}`;
+  }
+
+  // Couldn't parse a Place ID — return the original link untouched.
+  return url;
+}
+
 export function sanitizeReviewSmsTemplate(template) {
   if (!template) return template;
   return template

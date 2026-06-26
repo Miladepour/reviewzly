@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
 import { useToast } from '../contexts/ToastContext';
 import { normalizePhone } from '../utils/formatters';
@@ -11,6 +11,10 @@ const Clients = () => {
   
   const [clients, setClients] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Pagination — 10 rows per page.
+  const PAGE_SIZE = 10;
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Notifications
   const [pageMessage, setPageMessage] = useState('');
@@ -297,16 +301,45 @@ const Clients = () => {
   };
 
   const filteredClients = clients.filter(client => {
-    const matchesSearch = client.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    const matchesSearch = client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           client.phone.includes(searchQuery);
-    
+
     // Status Filter parsing
     if (statusFilter === 'All') return matchesSearch;
     if (statusFilter === 'Review Received') return matchesSearch && client.rating_status && client.rating_status !== 'Pending';
     if (statusFilter === 'Pending') return matchesSearch && (!client.rating_status || client.rating_status === 'Pending');
-    
+
     return matchesSearch;
   });
+
+  // Pull the numeric star count out of rating_status (e.g. "5-Star Redirect" -> 5).
+  // Same parsing the Reviews page uses. Returns 0 when there is no real rating.
+  const ratingNumber = (status) => {
+    if (!status || status === 'Pending') return 0;
+    return parseInt(status.split('-')[0], 10) || 0;
+  };
+
+  // Stats are computed over ALL clients, independent of search/filter.
+  const stats = useMemo(() => {
+    const s = { total: clients.length, pending: 0, received: 0, stars: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+    for (const c of clients) {
+      const hasRating = c.rating_status && c.rating_status !== 'Pending';
+      if (hasRating) {
+        s.received++;
+        const n = ratingNumber(c.rating_status);
+        if (n >= 1 && n <= 5) s.stars[n]++;
+      } else {
+        s.pending++;
+      }
+    }
+    return s;
+  }, [clients]);
+
+  // Reset to page 1 whenever the filtered result set changes (search / filter / delete).
+  const totalPages = Math.max(1, Math.ceil(filteredClients.length / PAGE_SIZE));
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter]);
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedClients = filteredClients.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div className="flex flex-col gap-6" style={{ height: '100%', minHeight: '80vh' }}>
@@ -331,6 +364,27 @@ const Clients = () => {
 
       {pageMessage && <div style={{ padding: '1rem', backgroundColor: '#E8F5E9', color: '#2e7d32', borderRadius: '0.5rem', fontWeight: 600, border: '1px solid #c8e6c9' }}>{pageMessage}</div>}
       {pageError && <div style={{ padding: '1rem', backgroundColor: '#FFEBEE', color: '#c62828', borderRadius: '0.5rem', fontWeight: 600, border: '1px solid #ffcdd2' }}>{pageError}</div>}
+
+      {/* SUMMARY STATS — computed over all clients, mobile-responsive (auto-wraps). */}
+      <div className="card" style={{ padding: '1rem 1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: '0.75rem' }}>
+          {[
+            { label: 'Sent', value: stats.total, color: 'var(--on-surface)' },
+            { label: 'Pending', value: stats.pending, color: '#856404' },
+            { label: 'Received', value: stats.received, color: 'var(--primary)' },
+            { label: '5 ★', value: stats.stars[5], color: 'var(--primary)' },
+            { label: '4 ★', value: stats.stars[4], color: 'var(--on-surface)' },
+            { label: '3 ★', value: stats.stars[3], color: 'var(--on-surface)' },
+            { label: '2 ★', value: stats.stars[2], color: '#c0392b' },
+            { label: '1 ★', value: stats.stars[1], color: '#c0392b' },
+          ].map((stat) => (
+            <div key={stat.label} style={{ textAlign: 'center', padding: '0.5rem 0.25rem', borderRadius: '0.5rem', backgroundColor: 'var(--surface-container-lowest)', border: '1px solid var(--outline-variant)' }}>
+              <div style={{ fontSize: '1.35rem', fontWeight: 800, color: stat.color, lineHeight: 1.1 }}>{stat.value}</div>
+              <div className="text-label-sm" style={{ opacity: 0.7, marginTop: '0.15rem', whiteSpace: 'nowrap' }}>{stat.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       <div className="card" style={{ flex: 1, padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         
@@ -380,7 +434,7 @@ const Clients = () => {
             <tbody>
               {isLoading ? (
                 <tr><td colSpan="5" style={{ padding: '2rem', textAlign: 'center' }}>Syncing with Postgres...</td></tr>
-              ) : filteredClients.length > 0 ? filteredClients.map((c) => (
+              ) : pagedClients.length > 0 ? pagedClients.map((c) => (
                 <tr key={c.id} onClick={() => setActiveClient(c)} style={{ borderBottom: '1px solid var(--outline-variant)', transition: 'background 0.2s', cursor: 'pointer' }} onMouseOver={e => e.currentTarget.style.backgroundColor = 'var(--surface-container-lowest)'} onMouseOut={e => e.currentTarget.style.backgroundColor = 'transparent'}>
                   <td style={{ padding: '1.25rem 1.5rem', fontWeight: 700, color: 'var(--on-surface)' }}>{c.name}</td>
                   <td style={{ padding: '1.25rem 1.5rem', color: 'var(--on-surface-variant)' }}>{c.phone}</td>
@@ -412,6 +466,32 @@ const Clients = () => {
             </tbody>
           </table>
         </div>
+
+        {/* PAGINATION FOOTER — 10 rows per page. */}
+        {!isLoading && filteredClients.length > 0 && (
+          <div className="flex flex-col md-flex-row justify-between items-center gap-3" style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--outline-variant)', backgroundColor: 'var(--surface-container-lowest)' }}>
+            <p className="text-label-sm" style={{ opacity: 0.7 }}>
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredClients.length)} of {filteredClients.length}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                style={{ padding: '0.5rem 1rem', borderRadius: '0.5rem', border: '1px solid var(--outline-variant)', background: 'white', cursor: safePage <= 1 ? 'not-allowed' : 'pointer', opacity: safePage <= 1 ? 0.5 : 1, fontWeight: 600 }}
+              >
+                Prev
+              </button>
+              <span className="text-label-sm" style={{ fontWeight: 700, minWidth: '90px', textAlign: 'center' }}>Page {safePage} of {totalPages}</span>
+              <button
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                style={{ padding: '0.5rem 1rem', borderRadius: '0.5rem', border: '1px solid var(--outline-variant)', background: 'white', cursor: safePage >= totalPages ? 'not-allowed' : 'pointer', opacity: safePage >= totalPages ? 0.5 : 1, fontWeight: 600 }}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
 
       </div>
 

@@ -40,6 +40,23 @@ const Inbox = () => {
   const messagesEndRef = useRef(null);
   const activeConvo = conversations.find(c => c.id === activeId);
 
+  // Build a single chronological timeline for the active chat: human messages
+  // (chat bubbles) interleaved with system events (invite sent, rating received,
+  // automated campaigns). This surfaces the invite + star history inline instead
+  // of hiding it behind the profile icon.
+  const activeTimeline = activeConvo
+    ? [
+        ...activeConvo.messages.map(m => ({ ...m, kind: 'chat' })),
+        ...activeConvo.systemHistory.map(m => ({ ...m, kind: 'system' })),
+      ].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+    : [];
+
+  // Pull the numeric star count out of a rating_status string (e.g. "5-Star ..." -> 5).
+  const starCount = (status) => {
+    if (!status || status === 'Pending') return 0;
+    return parseInt(status.split('-')[0], 10) || 0;
+  };
+
   // AUTO-SCROLL TO BOTTOM OF CHAT
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
@@ -290,7 +307,13 @@ const Inbox = () => {
 
           <div className="styled-scrollbar" style={{ position: 'absolute', top: '245px', bottom: 0, left: 0, right: 0, overflowY: 'auto', backgroundColor: 'white' }}>
             {displayedInboxThreads.length > 0 ? displayedInboxThreads.map(convo => {
-              const lastMsg = convo.messages.length > 0 ? convo.messages[convo.messages.length - 1] : { text: 'No messages yet.', timestamp: '', is_outbound: false };
+              // Preview the latest human message, or fall back to the most recent
+              // system event (invite / rating) so threads never read empty.
+              const lastChat = convo.messages.length > 0 ? convo.messages[convo.messages.length - 1] : null;
+              const lastSystem = convo.systemHistory.length > 0 ? convo.systemHistory[convo.systemHistory.length - 1] : null;
+              const lastMsg = lastChat
+                || (lastSystem ? { text: lastSystem.text, created_at: lastSystem.created_at, timestamp: lastSystem.created_at, is_outbound: false }
+                              : { text: 'No history yet.', timestamp: '', is_outbound: false });
               const isActive = activeId === convo.id;
               
               return (
@@ -353,7 +376,7 @@ const Inbox = () => {
               <>
               <button
                 className="inbox-back-btn"
-                onClick={() => setActiveConvo(null)}
+                onClick={() => setActiveId(null)}
                 aria-label="Back to inbox"
                 style={{ display: 'none', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', marginRight: '0.5rem', flexShrink: 0, color: 'var(--on-surface)' }}
               >
@@ -388,14 +411,51 @@ const Inbox = () => {
           >
             {activeConvo ? (
               <div className="flex flex-col gap-6">
-                {activeConvo.messages.map((msg) => {
-                  const isOut = msg.is_outbound;
+                {/* Rating summary banner — "how many stars" at a glance. */}
+                {activeConvo.ratingStatus && activeConvo.ratingStatus !== 'Pending' && (
+                  <div style={{ alignSelf: 'center', display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.6rem 1.1rem', borderRadius: '2rem', backgroundColor: starCount(activeConvo.ratingStatus) === 5 ? '#E8F5E9' : '#FFF3CD', border: `1px solid ${starCount(activeConvo.ratingStatus) === 5 ? '#c8e6c9' : '#ffe69c'}` }}>
+                    <span style={{ color: starCount(activeConvo.ratingStatus) === 5 ? 'var(--primary)' : '#b8860b', letterSpacing: '1px', fontSize: '0.95rem' }}>
+                      {'★'.repeat(starCount(activeConvo.ratingStatus))}{'☆'.repeat(5 - starCount(activeConvo.ratingStatus))}
+                    </span>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: starCount(activeConvo.ratingStatus) === 5 ? 'var(--primary)' : '#856404' }}>
+                      {activeConvo.ratingStatus}
+                    </span>
+                  </div>
+                )}
+
+                {activeTimeline.length === 0 && (
+                  <div style={{ textAlign: 'center', color: 'var(--on-surface-variant)', fontSize: '0.85rem', opacity: 0.7, padding: '1rem' }}>
+                    No history yet for this client.
+                  </div>
+                )}
+
+                {activeTimeline.map((item) => {
+                  // SYSTEM EVENT — centered chip (invite sent, rating, campaign, etc.)
+                  if (item.kind === 'system') {
+                    const isCampaign = item.type === 'BULK_CAMPAIGN';
+                    const isFeedback = item.type?.includes('FEEDBACK') || item.type === 'REWARD_SMS';
+                    const dotColor = isCampaign ? 'var(--secondary)' : isFeedback ? '#F59E0B' : 'var(--on-surface-variant)';
+                    return (
+                      <div key={`sys-${item.id}`} style={{ alignSelf: 'center', maxWidth: '90%', textAlign: 'center' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 0.9rem', borderRadius: '0.75rem', backgroundColor: 'var(--surface-container-high)', border: '1px solid var(--outline-variant)', fontSize: '0.8rem', color: 'var(--on-surface-variant)' }}>
+                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: dotColor, flexShrink: 0 }}></span>
+                          <span style={{ fontWeight: 600 }}>{item.text}</span>
+                        </div>
+                        <div className="text-label-sm" style={{ color: 'var(--on-surface-variant)', fontSize: '0.65rem', marginTop: '0.3rem', opacity: 0.7 }}>
+                          {new Date(item.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // HUMAN CHAT — bubble
+                  const isOut = item.is_outbound;
                   return (
-                    <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: isOut ? 'flex-end' : 'flex-start' }}>
-                      <div 
-                        style={{ 
-                          maxWidth: '85%', 
-                          padding: '1rem 1.25rem', 
+                    <div key={`chat-${item.id}`} style={{ display: 'flex', flexDirection: 'column', alignItems: isOut ? 'flex-end' : 'flex-start' }}>
+                      <div
+                        style={{
+                          maxWidth: '85%',
+                          padding: '1rem 1.25rem',
                           borderRadius: '1.25rem',
                           borderBottomRightRadius: isOut ? '0.25rem' : '1.25rem',
                           borderBottomLeftRadius: isOut ? '1.25rem' : '0.25rem',
@@ -407,10 +467,10 @@ const Inbox = () => {
                           lineHeight: '1.5'
                         }}
                       >
-                        {msg.text}
+                        {item.text}
                       </div>
                       <span className="text-label-sm mt-1" style={{ color: 'var(--on-surface-variant)', fontSize: '0.7rem' }}>
-                        {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
                   );

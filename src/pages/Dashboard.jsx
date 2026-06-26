@@ -192,6 +192,22 @@ const Dashboard = () => {
   const googlePercent = totalRatings > 0 ? Math.round((fiveStarGoogleCount / totalRatings) * 100) : 0;
   const internalPercent = totalRatings > 0 ? Math.round((internallyCaughtCount / totalRatings) * 100) : 0;
 
+  // Summary stats bar (mirrors the Clients Directory). Counts over all clients.
+  const ratingNumber = (status) => {
+    if (!status || status === 'Pending') return 0;
+    return parseInt(status.split('-')[0], 10) || 0;
+  };
+  const summaryStats = {
+    total: totalClients,
+    pending: totalClients - ratedClients.length,
+    received: ratedClients.length,
+    stars: ratedClients.reduce((acc, c) => {
+      const n = ratingNumber(c.rating_status);
+      if (n >= 1 && n <= 5) acc[n]++;
+      return acc;
+    }, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }),
+  };
+
   if (isLoading) return <div style={{ padding: '2rem' }}>Processing live analytics...</div>;
 
   return (
@@ -348,6 +364,27 @@ const Dashboard = () => {
              {message.toUpperCase()}
           </div>
         )}
+      </div>
+
+      {/* SUMMARY STATS BAR — computed over all clients, mobile-responsive (auto-wraps). */}
+      <div className="card mb-8" style={{ padding: '1rem 1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: '0.75rem' }}>
+          {[
+            { label: 'Sent', value: summaryStats.total, color: 'var(--on-surface)' },
+            { label: 'Pending', value: summaryStats.pending, color: '#856404' },
+            { label: 'Received', value: summaryStats.received, color: 'var(--primary)' },
+            { label: '5 ★', value: summaryStats.stars[5], color: 'var(--primary)' },
+            { label: '4 ★', value: summaryStats.stars[4], color: 'var(--on-surface)' },
+            { label: '3 ★', value: summaryStats.stars[3], color: 'var(--on-surface)' },
+            { label: '2 ★', value: summaryStats.stars[2], color: '#c0392b' },
+            { label: '1 ★', value: summaryStats.stars[1], color: '#c0392b' },
+          ].map((stat) => (
+            <div key={stat.label} style={{ textAlign: 'center', padding: '0.5rem 0.25rem', borderRadius: '0.5rem', backgroundColor: 'var(--surface-container-lowest)', border: '1px solid var(--outline-variant)' }}>
+              <div style={{ fontSize: '1.35rem', fontWeight: 800, color: stat.color, lineHeight: 1.1 }}>{stat.value}</div>
+              <div className="text-label-sm" style={{ opacity: 0.7, marginTop: '0.15rem', whiteSpace: 'nowrap' }}>{stat.label}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* 2 Column Layout - Carousels */}

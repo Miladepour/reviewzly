@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { useToast } from '../contexts/ToastContext';
+import { toWriteReviewLink } from '../utils/smsLinks';
 
 const ReviewCapture = () => {
   const { businessName: shortCode } = useParams();
@@ -20,6 +21,9 @@ const ReviewCapture = () => {
   const [phone, setPhone] = useState('');
   const [feedback, setFeedback] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Holds the Google write-review URL when the business uses "redirect" mode,
+  // so step 1C can offer a manual fallback button if the auto-redirect is blocked.
+  const [redirectUrl, setRedirectUrl] = useState('');
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -61,6 +65,28 @@ const ReviewCapture = () => {
     setRating(selectedRating);
     setTimeout(async () => {
       if (selectedRating === 5) {
+        // NEW: "redirect" mode — send the client straight to Google in the same
+        // session. No reward SMS is sent. Old "sms" mode (the else below) is
+        // completely untouched.
+        if (businessInfo?.five_star_mode === 'redirect') {
+          const googleLink = toWriteReviewLink(businessInfo?.gmb_url || '');
+          setRedirectUrl(googleLink);
+          setStep('1C'); // Redirect Flow
+
+          // Mark this client as a 5-star intent so reporting stays correct.
+          // Mirrors the bookkeeping the SMS flow does, but never sends an SMS.
+          if (clientInfo && clientInfo.id !== 'dummy-demo') {
+            supabase.rpc('mark_five_star_redirect', { p_client_id: clientInfo.id }).then(() => {}).catch(() => {});
+          }
+
+          if (googleLink) {
+            // Slight delay so React paints step 1C (with the fallback button)
+            // before we navigate away.
+            setTimeout(() => { window.location.href = googleLink; }, 600);
+          }
+          return;
+        }
+
         setStep('1A'); // Google Flow
         if (businessInfo) {
           if (clientInfo) {
@@ -204,6 +230,23 @@ const ReviewCapture = () => {
             <button className="btn-primary" style={{ padding: '1.25rem 2rem', width: '100%', display: 'flex', justifyContent: 'center', fontSize: '1.1rem', marginBottom: '1rem', backgroundColor: businessInfo?.brand_color || 'var(--primary)', border: 'none' }} onClick={() => setStep(2)}>
               Close Window
             </button>
+          </div>
+        )}
+
+        {/* STEP 1C: 5-STAR DIRECT REDIRECT ROUTE */}
+        {step === '1C' && (
+          <div className="fade-in">
+            <div style={{ display: 'inline-flex', marginBottom: '1rem', color: businessInfo?.brand_color || 'var(--primary)' }}>
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            </div>
+            <h1 className="text-display-xl mb-3" style={{ fontSize: '1.75rem', color: '#102A14' }}>Amazing!</h1>
+            <p className="text-body mb-8" style={{ fontSize: '1.05rem', lineHeight: 1.5 }}>
+              Taking you to <strong>Google</strong> to post your review now…
+            </p>
+
+            <a href={redirectUrl || '#'} className="btn-primary" style={{ padding: '1.25rem 2rem', width: '100%', display: 'flex', justifyContent: 'center', fontSize: '1.1rem', marginBottom: '1rem', backgroundColor: businessInfo?.brand_color || 'var(--primary)', border: 'none', textDecoration: 'none' }}>
+              Tap here if you're not redirected
+            </a>
           </div>
         )}
 
